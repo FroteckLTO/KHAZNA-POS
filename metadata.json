@@ -1,0 +1,6 @@
+{
+  "name": "Khazna POS",
+  "description": "Offline-first grocery shop Point of Sale, inventory, credit ledger, and daily closing in DA.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": []
+}

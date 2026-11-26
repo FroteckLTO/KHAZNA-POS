@@ -1,0 +1,96 @@
+name: Build Flutter Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-flutter-apk:
+    name: Build Flutter Debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Android Gradle scaffolding in flutter_app
+        working-directory: flutter_app
+        run: |
+          cp pubspec.yaml /tmp/pubspec.yaml.bak
+          cp -r lib /tmp/lib.bak
+          flutter create . --project-name khazna_pos --org com.khazna --platforms=android
+          cp /tmp/pubspec.yaml.bak pubspec.yaml
+          rm -rf lib && cp -r /tmp/lib.bak lib
+
+      - name: Configure AndroidManifest permissions & minSdk 26
+        working-directory: flutter_app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          text = manifest.read_text()
+          perms = [
+              'android.permission.CAMERA',
+              'android.permission.BLUETOOTH',
+              'android.permission.BLUETOOTH_ADMIN',
+              'android.permission.BLUETOOTH_CONNECT',
+              'android.permission.BLUETOOTH_SCAN',
+              'android.permission.USE_BIOMETRIC',
+              'android.permission.USE_FINGERPRINT',
+          ]
+          inject = ''.join(
+              f'    <uses-permission android:name="{p}" />\n'
+              for p in perms if p not in text
+          )
+          if inject:
+              text = text.replace('<application', inject + '    <application', 1)
+              manifest.write_text(text)
+
+          for gradle_name in ['android/app/build.gradle', 'android/app/build.gradle.kts']:
+              gf = Path(gradle_name)
+              if gf.exists():
+                  g = gf.read_text()
+                  if gradle_name.endswith('.kts'):
+                      g = re.sub(r'minSdk\s*=\s*\S+', 'minSdk = 26', g, count=1)
+                  else:
+                      g = re.sub(r'minSdk(?:Version)?\s*=?\s*\S+', 'minSdkVersion 26', g, count=1)
+                  gf.write_text(g)
+
+          for ma in Path('android/app/src/main').rglob('MainActivity.kt'):
+              mt = ma.read_text()
+              mt = mt.replace(
+                  'import io.flutter.embedding.android.FlutterActivity',
+                  'import io.flutter.embedding.android.FlutterFragmentActivity',
+              ).replace(': FlutterActivity()', ': FlutterFragmentActivity()')
+              ma.write_text(mt)
+          PY
+
+      - name: Install Flutter packages & analyze
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          flutter analyze
+
+      - name: Build Debug APK
+        working-directory: flutter_app
+        run: flutter build apk --debug
+
+      - name: Upload Flutter Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: khazna-pos-flutter-debug.apk
+          path: flutter_app/build/app/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

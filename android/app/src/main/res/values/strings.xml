@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Khazna POS</string>
+    <string name="title_activity_main">Khazna POS</string>
+    <string name="package_name">com.khazna.pos</string>
+    <string name="custom_url_scheme">com.khazna.pos</string>
+</resources>
